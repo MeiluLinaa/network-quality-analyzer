@@ -7,7 +7,7 @@ export DB_PASSWORD="${DB_PASSWORD:-$(openssl rand -hex 24)}"
 trap 'docker compose down -v --remove-orphans' EXIT
 docker compose up -d --build --wait --wait-timeout 120
 ready() {
-  curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/openapi.json >/dev/null
+  curl --retry 30 --retry-all-errors --max-time 4 --retry-delay 1 -fsS http://127.0.0.1:8000/openapi.json >/dev/null
 }
 ready
 python3 - <<'PY'
