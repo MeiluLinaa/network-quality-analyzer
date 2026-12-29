@@ -1,0 +1,12 @@
+__pycache__/
+.DS_Store
+output/
+*.report.html
+lesson*.py
+practice.py
+check_lesson1.py
+
+.venv/
+*.db
+*.zip
+.env

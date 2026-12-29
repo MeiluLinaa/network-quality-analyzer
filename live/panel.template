@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signal Watch · RIPE Atlas</title>
+<style>
+*{box-sizing:border-box}body{max-width:1180px;padding:4%;margin:auto;background:#f3f5f2;color:#12333c;font:16px/1.5 system-ui}header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}small{color:#14756d;font-weight:650;letter-spacing:.13em}h1{font-size:clamp(34px,5vw,56px);line-height:1.04;letter-spacing:-.05em;margin:16px 0}article{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:20px 0}section,article div{background:white;border:1px solid #dfe6e1;padding:20px;border-radius:14px;overflow:auto}strong{font-size:32px;display:block;letter-spacing:-.04em}button,select{padding:10px 15px;border-radius:8px;font:inherit;border:1px solid #c9dcd4;cursor:pointer;background:white;color:#164c48}button{background:#115e57;color:white}canvas{width:100%;height:275px;display:block}table{width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{padding:9px;border-bottom:1px solid #e8ede8;white-space:nowrap}p,a{color:#506772}h2{font-size:19px;margin:0}em{color:#bc4b20;font-style:normal}section+section{margin-top:16px}@media(max-width:680px){article{grid-template-columns:1fr 1fr}article div{padding:12px}strong{font-size:25px}}
+</style>
+<header><small>SIGNAL WATCH / NETWORK INTELLIGENCE</small><span id="mode"></span></header>
+<h1>Latency review</h1>
+<nav><span>RIPE Atlas · Measurement 1001 · ICMP · UTC</span><span><select id="probe" aria-label="Probe"><option value="1">Probe 1</option><option value="14">Probe 14</option><option value="0" selected>All probes</option></select> <button id="action">Replay</button></span></nav>
+<article id="kpi"></article>
+<section><header><h2>Round-trip time · ms</h2><span style="color:#00877b">● Probe 1 &nbsp; <span style="color:#596ab4">● Probe 14</span> &nbsp; <em>● Review</em></span></header><canvas id="chart"></canvas><div id="hover">Move over the chart to inspect a measurement.</div></section>
+<section><header><h2>Review queue · newest first</h2><label><input id="flag" checked type="checkbox"> Only flagged</label></header><table><thead><tr><th>UTC</th><th>Probe</th><th>RTT (ms)</th><th>Loss</th><th>Score</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table><p>Latest 20 evaluation readings matching the filter. Positive scores are candidates for review, not confirmed faults.</p></section>
+<p>Separate Isolation Forest per probe, fitted on the first 180 readings of 1 Jan 2025. Only post-cutoff samples appear here. The offline replay uses archived observations. The API accepts new readings for the same two probe IDs.</p>
+<a href="https://atlas.ripe.net/measurements/1001/">Source · RIPE Atlas / RIPE NCC</a>
+<script>
+const data=/*DATA*/null,$=id=>document.getElementById(id),chart=$('chart'),ctx=chart.getContext('2d'),fmt=v=>v==null?'—':v.toFixed(2),stamp=p=>new Date(p.ts*1000).toISOString().slice(0,19).replace('T',' ');
+let list=data||[],n=Infinity,timer,points=[];
+function draw(){
+ let a=list.filter(p=>!p.train&&(+ $('probe').value===0||p.probe===+$('probe').value)).sort((a,b)=>a.ts-b.ts).slice(0,n);
+ let vals=a.map(p=>p.rtt).filter(v=>v!=null).sort((a,b)=>a-b);
+ $('kpi').innerHTML=[['Evaluated',a.length],['Median · ms',fmt(vals[Math.floor((vals.length-1)/2)])],['p95 · ms',fmt(vals[Math.ceil(vals.length*.95)-1])],['Review',a.filter(p=>p.flag).length]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join('');
+ let w=chart.clientWidth,h=chart.clientHeight;chart.width=w*2;chart.height=h*2;ctx.scale(2,2);
+ let peak=Math.ceil(Math.max(50,...vals)/50)*50,start=a[0]?.ts||0,end=a.at(-1)?.ts||0;
+ ctx.font='12px system-ui';ctx.fillStyle='#607885';
+ for(let i=0;i<5;i++){let y=20+(h-52)*i/4;ctx.fillText(Math.round(peak*(1-i/4)),2,y+4);ctx.fillStyle='#e2e8e7';ctx.fillRect(36,y,w-48,1);ctx.fillStyle='#607885'}
+ points=[];if(a.length){ctx.fillText(stamp(a[0]).slice(11),36,h-6);ctx.fillText(stamp(a.at(-1)).slice(11),w-68,h-6)}
+ for(let id of [1,14]){let last=null;for(let p of a.filter(x=>x.probe===id)){
+ let x=36+(p.ts-start)/Math.max(1,end-start)*(w-50),y=20+(1-(p.rtt||0)/peak)*(h-52);ctx.strokeStyle=id===1?'#00877b':'#596ab4';
+ if(last&&p.ts-last.ts<600&&p.rtt!=null){ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(x,y);ctx.stroke()}
+ ctx.fillStyle=p.flag?'#ce5021':ctx.strokeStyle;ctx.beginPath();ctx.arc(x,y,p.flag?4:1.7,0,7);ctx.fill();points.push({p,x,y});last=p.rtt==null?null:{x,y,ts:p.ts}
+ }}
+ $('rows').innerHTML=a.reverse().filter(p=>!$('flag').checked||p.flag).slice(0,20).map(p=>'<tr><td>'+stamp(p)+'</td><td>'+p.probe+'</td><td>'+fmt(p.rtt)+'</td><td>'+fmt(p.loss*100)+'%</td><td>'+p.score.toFixed(4)+'</td><td>'+(p.flag?'<em>Inspect</em>':'Baseline')+'</td></tr>').join('')||'<tr><td colspan="6">No matching observations</td></tr>';
+}
+chart.onmousemove=e=>{let d=Infinity;for(let z of points){let v=Math.hypot(z.x-e.offsetX,z.y-e.offsetY);if(v<d){d=v;$('hover').textContent=stamp(z.p)+' UTC · Probe '+z.p.probe+' · '+fmt(z.p.rtt)+' ms'}}};
+$('probe').onchange=$('flag').onchange=window.onresize=draw;
+if(data){$('mode').textContent='Offline replay / 01 Jan 2025';$('action').onclick=()=>{clearInterval(timer);n=1;timer=setInterval(()=>{n+=4;if(n>=list.filter(p=>!p.train).length){clearInterval(timer);n=Infinity}draw()},70)}}else{
+ $('action').textContent='Load archive';$('action').onclick=async()=>{let r=await fetch('/seed',{method:'POST'});if(!r.ok)$('mode').textContent='Import failed · '+r.status};
+ const es=new EventSource('/stream'),seen=new Set();let pending;
+ es.onopen=()=>$('mode').textContent='Live API connected';es.onerror=()=>$('mode').textContent='Reconnecting';
+ es.onmessage=e=>{let p=JSON.parse(e.data);if(seen.has(p.id))return;seen.add(p.id);list.push(p);if(!pending)pending=setTimeout(()=>{draw();pending=null},150)}
+}draw()
+</script></html>
